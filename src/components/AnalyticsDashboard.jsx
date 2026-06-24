@@ -85,306 +85,184 @@ function RankBadge({ rank }) {
       {rank}
     </div>
   );
-} async function exportToPDF(stats, avgPrePercent, avgPostPercent, avgImprovement, categoryStats) {
-  const { default: jsPDF } = await import('jspdf');
-  const { default: autoTable } = await import('jspdf-autotable');
-  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-  const now = new Date().toLocaleDateString('ar-EG');
-  const funnelRate = stats.funnel.started > 0 ? Math.round((stats.funnel.postDone / stats.funnel.started) * 100) : 0;
-
-  // ── غلاف ──
-  doc.setFillColor(10, 15, 40);
-  doc.rect(0, 0, 210, 297, 'F');
-  doc.setFillColor(6, 182, 212, 0.15);
-  doc.rect(0, 0, 210, 60, 'F');
-  doc.setTextColor(34, 211, 238);
-  doc.setFontSize(20);
-  doc.setFont('helvetica', 'bold');
-  doc.text('Research Intelligence System', 105, 22, { align: 'center' });
-  doc.setFontSize(13);
-  doc.setTextColor(200, 220, 240);
-  doc.text('Official Analytics Report', 105, 33, { align: 'center' });
-  doc.setFontSize(10);
-  doc.setTextColor(148, 163, 184);
-  doc.text(`Date: ${now}`, 105, 43, { align: 'center' });
-  doc.text(`Total Students: ${stats.totalStudents}`, 105, 51, { align: 'center' });
-
-  // ── قسم 1: إجماليات الطلاب ──
-  doc.setTextColor(34, 211, 238);
-  doc.setFontSize(13);
-  doc.setFont('helvetica', 'bold');
-  doc.text('1. Student Summary', 14, 72);
-
-  autoTable(doc, {
-    startY: 76,
-    head: [['Metric', 'Value']],
-    body: [
-      ['Total Registered Students', `${stats.totalStudents}`],
-      ['Completed Pre-Assessment', `${stats.funnel.preDone}`],
-      ['Completed Post-Assessment', `${stats.funnel.postDone}`],
-      ['Dropped Out (Did Not Complete)', `${stats.funnel.started - stats.funnel.postDone}`],
-      ['Journey Completion Rate', `${funnelRate}%`],
-      ['Overall Pre-Test Average', `${avgPrePercent}%`],
-      ['Overall Post-Test Average', `${avgPostPercent}%`],
-      ['Average Improvement After Lesson', `${avgImprovement > 0 ? '+' : ''}${avgImprovement}%`],
-    ],
-    theme: 'grid',
-    headStyles: { fillColor: [15, 118, 163], textColor: 255, fontStyle: 'bold', fontSize: 10 },
-    bodyStyles: { fontSize: 9, textColor: [30, 41, 59] },
-    alternateRowStyles: { fillColor: [241, 245, 249] },
-    columnStyles: { 0: { cellWidth: 120 }, 1: { cellWidth: 60, halign: 'center', fontStyle: 'bold' } },
-  });
-
-  // ── قسم 2: تحليل مستويات الصعوبة ──
-  doc.addPage();
-  doc.setFillColor(10, 15, 40);
-  doc.rect(0, 0, 210, 297, 'F');
-  doc.setTextColor(34, 211, 238);
-  doc.setFontSize(13);
-  doc.setFont('helvetica', 'bold');
-  doc.text('2. Performance by Difficulty Level', 14, 20);
-
-  const catRows = ['A', 'B', 'C'].map(cat => {
-    const s = categoryStats[cat];
-    const label = cat === 'A' ? 'A — Easy' : cat === 'B' ? 'B — Medium' : 'C — Hard';
-    if (!s) return [label, '0', '0%', '0%', '0%', '0%', '0%'];
-    return [
-      label,
-      `${s.count}`,
-      `${s.avgPre}%`,
-      `${100 - s.avgPre}%`,
-      `${s.avgPost}%`,
-      `${100 - s.avgPost}%`,
-      `${s.improvement > 0 ? '+' : ''}${s.improvement}%`,
-    ];
-  });
-
-  autoTable(doc, {
-    startY: 25,
-    head: [['Level', 'Questions', 'Correct Pre', 'Wrong Pre', 'Correct Post', 'Wrong Post', 'Improvement']],
-    body: catRows,
-    theme: 'grid',
-    headStyles: { fillColor: [15, 118, 163], textColor: 255, fontStyle: 'bold', fontSize: 9 },
-    bodyStyles: { fontSize: 9, textColor: [30, 41, 59] },
-    alternateRowStyles: { fillColor: [241, 245, 249] },
-    didParseCell: (data) => {
-      if (data.section === 'body' && data.column.index === 6) {
-        const val = parseFloat(data.cell.text[0]);
-        if (val > 0) data.cell.styles.textColor = [16, 185, 129];
-        else if (val < 0) data.cell.styles.textColor = [239, 68, 68];
-      }
-    }
-  });
-
-  // ── قسم 3: التصنيفات ──
-  const qs = stats.questionsStats;
-  const topPreCorrect = [...qs].sort((a, b) => b.preStats.percent - a.preStats.percent).slice(0, 5);
-  const topPostCorrect = [...qs].sort((a, b) => b.postStats.percent - a.postStats.percent).slice(0, 5);
-  const mostWrongPre = [...qs].sort((a, b) => a.preStats.percent - b.preStats.percent).slice(0, 5);
-  const mostWrongPost = [...qs].sort((a, b) => a.postStats.percent - b.postStats.percent).slice(0, 5);
-  const mostImproved = [...qs].sort((a, b) => b.improvement - a.improvement).slice(0, 5);
-
-  const addRankTable = (title, rows, y) => {
-    doc.setTextColor(34, 211, 238);
-    doc.setFontSize(11);
-    doc.setFont('helvetica', 'bold');
-    doc.text(title, 14, y);
-    autoTable(doc, {
-      startY: y + 4,
-      head: [['#', 'Question', 'Level', 'Value']],
-      body: rows,
-      theme: 'striped',
-      headStyles: { fillColor: [15, 118, 163], textColor: 255, fontStyle: 'bold', fontSize: 8 },
-      bodyStyles: { fontSize: 7.5, textColor: [30, 41, 59] },
-      alternateRowStyles: { fillColor: [241, 245, 249] },
-      columnStyles: { 0: { cellWidth: 8 }, 1: { cellWidth: 120 }, 2: { cellWidth: 22 }, 3: { cellWidth: 22, halign: 'center' } },
-    });
-    return doc.lastAutoTable.finalY + 8;
-  };
-
-  doc.addPage();
-  doc.setFillColor(10, 15, 40);
-  doc.rect(0, 0, 210, 297, 'F');
-  doc.setTextColor(34, 211, 238);
-  doc.setFontSize(13);
-  doc.setFont('helvetica', 'bold');
-  doc.text('3. Question Rankings', 14, 16);
-
-  let y = 22;
-  y = addRankTable('Top 5 — Highest Correct (Pre-Test)', topPreCorrect.map((q, i) => [
-    i + 1,
-    `Question #${stats.questionsStats.indexOf(q) + 1}`,
-    q.category === 'A' ? 'Easy' : q.category === 'B' ? 'Medium' : 'Hard',
-    `${q.preStats.percent}%`
-  ]), y);
-  y = addRankTable('Top 5 — Highest Correct (Post-Test)', topPostCorrect.map((q, i) => [
-    i + 1,
-    `Question #${stats.questionsStats.indexOf(q) + 1}`,
-    q.category === 'A' ? 'Easy' : q.category === 'B' ? 'Medium' : 'Hard',
-    `${q.postStats.percent}%`
-  ]), y);
-  y = addRankTable('Top 5 — Most Wrong (Pre-Test)', mostWrongPre.map((q, i) => [
-    i + 1,
-    `Question #${stats.questionsStats.indexOf(q) + 1}`,
-    q.category === 'A' ? 'Easy' : q.category === 'B' ? 'Medium' : 'Hard',
-    `${100 - q.preStats.percent}%`
-  ]), y);
-
-  doc.addPage();
-  doc.setFillColor(10, 15, 40);
-  doc.rect(0, 0, 210, 297, 'F');
-  y = 16;
-  y = addRankTable('Top 5 — Most Wrong (Post-Test / Needs Review)', mostWrongPost.map((q, i) => [
-    i + 1,
-    `Question #${stats.questionsStats.indexOf(q) + 1}`,
-    q.category === 'A' ? 'Easy' : q.category === 'B' ? 'Medium' : 'Hard',
-    `${100 - q.postStats.percent}%`
-  ]), y);
-  y = addRankTable('Top 5 — Most Improved After Lesson', mostImproved.map((q, i) => [
-    i + 1,
-    `Question #${stats.questionsStats.indexOf(q) + 1}`,
-    q.category === 'A' ? 'Easy' : q.category === 'B' ? 'Medium' : 'Hard',
-    `+${q.improvement}%`
-  ]), y);
-  // ── قسم 4: جميع الأسئلة ──
-  doc.addPage();
-  doc.setFillColor(10, 15, 40);
-  doc.rect(0, 0, 210, 297, 'F');
-  doc.setTextColor(34, 211, 238);
-  doc.setFontSize(13);
-  doc.setFont('helvetica', 'bold');
-  doc.text('4. All Questions — Full Detail', 14, 16);
-
-  autoTable(doc, {
-    startY: 21,
-    head: [['#', 'Question', 'Lvl', 'Pre%', 'Pre✓', 'Pre✗', 'Post%', 'Post✓', 'Post✗', 'Δ']],
-    body: stats.questionsStats.map((q, i) => [
-      i + 1,
-      `Question #${i + 1}`,
-      q.category === 'A' ? 'E' : q.category === 'B' ? 'M' : 'H',
-      `${q.preStats.percent}%`,
-      q.preStats.correct,
-      q.preStats.total - q.preStats.correct,
-      `${q.postStats.percent}%`,
-      q.postStats.correct,
-      q.postStats.total - q.postStats.correct,
-      `${q.improvement > 0 ? '+' : ''}${q.improvement}%`,
-    ]),
-    theme: 'grid',
-    headStyles: { fillColor: [15, 118, 163], textColor: 255, fontStyle: 'bold', fontSize: 8 },
-    bodyStyles: { fontSize: 7, textColor: [30, 41, 59] },
-    alternateRowStyles: { fillColor: [241, 245, 249] },
-    columnStyles: {
-      0: { cellWidth: 7 }, 1: { cellWidth: 68 }, 2: { cellWidth: 8 },
-      3: { cellWidth: 14, halign: 'center' }, 4: { cellWidth: 12, halign: 'center' },
-      5: { cellWidth: 12, halign: 'center' }, 6: { cellWidth: 14, halign: 'center' },
-      7: { cellWidth: 12, halign: 'center' }, 8: { cellWidth: 12, halign: 'center' },
-      9: { cellWidth: 14, halign: 'center' },
-    },
-    didParseCell: (data) => {
-      if (data.section === 'body' && data.column.index === 9) {
-        const val = parseFloat(data.cell.text[0]);
-        if (val > 0) data.cell.styles.textColor = [16, 185, 129];
-        else if (val < 0) data.cell.styles.textColor = [239, 68, 68];
-      }
-    }
-  });
-
-  doc.save(`تقرير_نظام_الذكاء_البحثي_${Date.now()}.pdf`);
 }
 
 async function exportToExcel(stats, avgPrePercent, avgPostPercent, avgImprovement, categoryStats) {
-  const XLSX = await import('xlsx');
+
+  const XLSX = await import('xlsx-js-style');
+
   const wb = XLSX.utils.book_new();
   const now = new Date().toLocaleDateString('ar-EG');
-  const funnelRate = stats.funnel.started > 0 ? Math.round((stats.funnel.postDone / stats.funnel.started) * 100) : 0;
+  const funnelRate = stats.funnel.started > 0
+    ? Math.round((stats.funnel.postDone / stats.funnel.started) * 100) : 0;
 
-  // ── ورقة 1: الملخص التنفيذي ──
-  const summaryData = [
-    ['التقرير الرسمي لنظام استكشاف الذكاء البحثي'],
-    [`تاريخ الإصدار: ${now}`],
-    [],
-    ['أولاً: إجماليات الطلاب', ''],
-    ['إجمالي الطلاب المسجلين في النظام', stats.totalStudents],
-    ['الطلاب الذين أنهوا التقييم المبدئي', stats.funnel.preDone],
-    ['الطلاب الذين شاهدوا الفيديو التعليمي', stats.funnel.preDone],
-    ['الطلاب الذين أتموا التقييم النهائي', stats.funnel.postDone],
-    ['الطلاب الذين تسربوا (لم يكملوا)', stats.funnel.started - stats.funnel.postDone],
-    ['معدل إتمام الرحلة الكاملة', `${funnelRate}%`],
-    [],
-    ['ثانياً: المتوسطات العامة', ''],
-    ['متوسط الإجابات الصحيحة — قبل الشرح', `${avgPrePercent}%`],
-    ['متوسط الإجابات الصحيحة — بعد الشرح', `${avgPostPercent}%`],
-    ['متوسط التحسن بعد الشرح', `${avgImprovement > 0 ? '+' : ''}${avgImprovement}%`],
-    ['إجمالي الأسئلة', stats.questionsStats.length],
-    ['أسئلة تحسّن أداؤها', stats.questionsStats.filter(q => q.improvement > 0).length],
-    ['أسئلة تراجع أداؤها', stats.questionsStats.filter(q => q.improvement < 0).length],
-    ['أسئلة بلا تغيير', stats.questionsStats.filter(q => q.improvement === 0).length],
+  // ══════════════════════════════════════════
+  // الألوان المستخدمة
+  // ══════════════════════════════════════════
+  const COLOR = {
+
+    correctDark: 'FF1B5E20',
+    correctLight: 'FFD4EDDA',
+    correctDark2: 'FF155724',
+    correctLight2: 'FFC3E6CB',
+
+    wrongDark: 'FF721C24',
+    wrongLight: 'FFF8D7DA',
+    wrongDark2: 'FF491217',
+    wrongLight2: 'FFF1B0B7',
+
+    naGray: 'FF6C757D',
+    naGrayLight: 'FFF8F9FA',
+
+    headerBg: 'FF2C3E50',
+    headerFont: 'FFFFFFFF',
+
+    titleBg: 'FF34495E',
+    titleFont: 'FFFFFFFF',
+
+    white: 'FFFFFFFF',
+  };
+
+  const makeCell = (value, bgColor = null, fontColor = 'FF000000', bold = false, wrapText = true) => ({
+    v: value,
+    t: typeof value === 'number' ? 'n' : 's',
+    s: {
+      font: { name: 'Arial', sz: 10, bold, color: { rgb: fontColor } },
+      fill: bgColor ? { fgColor: { rgb: bgColor } } : { fgColor: { rgb: COLOR.white } },
+      alignment: { horizontal: 'center', vertical: 'center', wrapText },
+      border: {
+        top: { style: 'thin', color: { rgb: 'FFD0D0D0' } },
+        bottom: { style: 'thin', color: { rgb: 'FFD0D0D0' } },
+        left: { style: 'thin', color: { rgb: 'FFD0D0D0' } },
+        right: { style: 'thin', color: { rgb: 'FFD0D0D0' } },
+      },
+    },
+  });
+
+  const headerCell = (value) => makeCell(value, COLOR.headerBg, COLOR.headerFont, true, false);
+  const titleCell = (value) => makeCell(value, COLOR.titleBg, COLOR.titleFont, true, false);
+  const questionCell = (value) => ({
+    ...makeCell(value, 'FFECF0F1', 'FF2C3E50', false, true),
+    s: {
+      ...makeCell(value).s,
+      fill: { fgColor: { rgb: 'FFECF0F1' } },
+      font: { name: 'Arial', sz: 10, bold: false, color: { rgb: 'FF2C3E50' } },
+      alignment: { horizontal: 'right', vertical: 'center', wrapText: true },
+    },
+  });
+
+  const answerCell = (text, isCorrect, isNA, phase) => {
+    if (isNA) return makeCell(text, COLOR.naGrayLight, COLOR.naGray);
+    if (phase === 'pre')
+      return makeCell(text, isCorrect ? COLOR.correctLight : COLOR.wrongLight, isCorrect ? COLOR.correctDark : COLOR.wrongDark);
+    return makeCell(text, isCorrect ? COLOR.correctLight2 : COLOR.wrongLight2, isCorrect ? COLOR.correctDark2 : COLOR.wrongDark2);
+  };
+
+  const symbolCell = (symbol, isCorrect, isNA, phase) => {
+    if (isNA) return makeCell('—', COLOR.naGray, COLOR.naGrayLight, true);
+    if (phase === 'pre')
+      return makeCell(symbol, isCorrect ? COLOR.correctDark : COLOR.wrongDark, COLOR.headerFont, true);
+    return makeCell(symbol, isCorrect ? COLOR.correctDark2 : COLOR.wrongDark2, COLOR.headerFont, true);
+  };
+
+  const buildSheet = (rows) => {
+    const ws = {};
+    let maxCol = 0;
+    rows.forEach((row, r) => {
+      row.forEach((cell, c) => {
+        const addr = XLSX.utils.encode_cell({ r, c });
+        ws[addr] = cell;
+        if (c > maxCol) maxCol = c;
+      });
+    });
+    ws['!ref'] = XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: rows.length - 1, c: maxCol } });
+    return ws;
+  };
+
+  const summaryRows = [
+    [titleCell('التقرير الرسمي لنظام استكشاف الذكاء البحثي'), makeCell('')],
+    [makeCell(`تاريخ الإصدار: ${now}`, 'FFECF0F1'), makeCell('')],
+    [makeCell(''), makeCell('')],
+    [headerCell('أولاً: إجماليات الطلاب'), headerCell('')],
+    [makeCell('إجمالي الطلاب المسجلين في النظام', 'FFECF0F1', 'FF2C3E50', false, false), makeCell(stats.totalStudents, 'FFECF0F1', 'FF2C3E50', true, false)],
+    [makeCell('الطلاب الذين أنهوا التقييم المبدئي'), makeCell(stats.funnel.preDone)],
+    [makeCell('الطلاب الذين أتموا التقييم النهائي'), makeCell(stats.funnel.postDone)],
+    [makeCell('الطلاب الذين تسربوا (لم يكملوا)', COLOR.wrongLight, COLOR.wrongDark), makeCell(stats.funnel.started - stats.funnel.postDone, COLOR.wrongLight, COLOR.wrongDark, true)],
+    [makeCell('معدل إتمام الرحلة الكاملة'), makeCell(`${funnelRate}%`, COLOR.correctLight, COLOR.correctDark, true)],
+    [makeCell(''), makeCell('')],
+    [headerCell('ثانياً: المتوسطات العامة'), headerCell('')],
+    [makeCell('متوسط الإجابات الصحيحة — قبل الشرح'), makeCell(`${avgPrePercent}%`, COLOR.correctLight, COLOR.correctDark, true)],
+    [makeCell('متوسط الإجابات الصحيحة — بعد الشرح'), makeCell(`${avgPostPercent}%`, COLOR.correctLight2, COLOR.correctDark2, true)],
+    [makeCell('متوسط التحسن بعد الشرح'), makeCell(`${avgImprovement > 0 ? '+' : ''}${avgImprovement}%`, avgImprovement > 0 ? COLOR.correctLight : COLOR.wrongLight, avgImprovement > 0 ? COLOR.correctDark : COLOR.wrongDark, true)],
+    [makeCell('إجمالي الأسئلة'), makeCell(stats.questionsStats.length)],
+    [makeCell('أسئلة تحسّن أداؤها', COLOR.correctLight, COLOR.correctDark), makeCell(stats.questionsStats.filter(q => q.improvement > 0).length, COLOR.correctLight, COLOR.correctDark, true)],
+    [makeCell('أسئلة تراجع أداؤها', COLOR.wrongLight, COLOR.wrongDark), makeCell(stats.questionsStats.filter(q => q.improvement < 0).length, COLOR.wrongLight, COLOR.wrongDark, true)],
+    [makeCell('أسئلة بلا تغيير', COLOR.naGrayLight, COLOR.naGray), makeCell(stats.questionsStats.filter(q => q.improvement === 0).length, COLOR.naGrayLight, COLOR.naGray, true)],
   ];
-  const wsSummary = XLSX.utils.aoa_to_sheet(summaryData);
+  const wsSummary = buildSheet(summaryRows);
   wsSummary['!cols'] = [{ wch: 45 }, { wch: 20 }];
+  wsSummary['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 1 } }];
   XLSX.utils.book_append_sheet(wb, wsSummary, 'الملخص التنفيذي');
 
-  const catData = [
-    ['تحليل الأداء حسب مستوى الصعوبة'],
-    [],
-    ['المستوى', 'عدد الأسئلة', 'صح قبل الشرح %', 'عدد الصح قبل', 'غلط قبل الشرح %', 'عدد الغلط قبل', 'صح بعد الشرح %', 'عدد الصح بعد', 'غلط بعد الشرح %', 'عدد الغلط بعد', 'التحسن'],
-
+  const catRows = [
+    [titleCell('تحليل الأداء حسب مستوى الصعوبة'), ...Array(6).fill(makeCell(''))],
+    Array(7).fill(makeCell('')),
+    ['المستوى', 'عدد الأسئلة', 'صح قبل %', 'غلط قبل %', 'صح بعد %', 'غلط بعد %', 'التحسن'].map(headerCell),
   ];
-  ['A', 'B', 'C'].forEach(cat => {
-    const label = cat === 'A' ? 'A — سهل' : cat === 'B' ? 'B — متوسط' : 'C — صعب';
+  ['A', 'B', 'C', 'S'].forEach(cat => {
+    const label = cat === 'A' ? 'A — سهل' : cat === 'B' ? 'B — متوسط' : cat === 'C' ? 'C — صعب' : 'S — خاصة';
     const s = categoryStats[cat];
-    if (s) {
-      const correctPreCount = Math.round((s.avgPre / 100) * s.count);
-      const correctPostCount = Math.round((s.avgPost / 100) * s.count);
-      const wrongPreCount = s.count - correctPreCount;
-      const wrongPostCount = s.count - correctPostCount;
-      catData.push([
-        label, s.count,
-        `${s.avgPre}%`, correctPreCount,
-        `${100 - s.avgPre}%`, wrongPreCount,
-        `${s.avgPost}%`, correctPostCount,
-        `${100 - s.avgPost}%`, wrongPostCount,
-        `${s.improvement > 0 ? '+' : ''}${s.improvement}%`,
+    if (s && s.count > 0) {
+      const impColor = s.improvement > 0 ? COLOR.correctLight : s.improvement < 0 ? COLOR.wrongLight : COLOR.naGrayLight;
+      const impFontC = s.improvement > 0 ? COLOR.correctDark : s.improvement < 0 ? COLOR.wrongDark : COLOR.naGray;
+      catRows.push([
+        makeCell(label, 'FFECF0F1', 'FF2C3E50', true),
+        makeCell(s.count),
+        makeCell(`${s.avgPre}%`, COLOR.correctLight, COLOR.correctDark),
+        makeCell(`${100 - s.avgPre}%`, COLOR.wrongLight, COLOR.wrongDark),
+        makeCell(`${s.avgPost}%`, COLOR.correctLight2, COLOR.correctDark2),
+        makeCell(`${100 - s.avgPost}%`, COLOR.wrongLight2, COLOR.wrongDark2),
+        makeCell(`${s.improvement > 0 ? '+' : ''}${s.improvement}%`, impColor, impFontC, true),
       ]);
     }
   });
-  catData.push([], [
-    'المتوسط الكلي', stats.questionsStats.length,
-    `${avgPrePercent}%`, Math.round((avgPrePercent / 100) * stats.questionsStats.length),
-    `${100 - avgPrePercent}%`, Math.round(((100 - avgPrePercent) / 100) * stats.questionsStats.length),
-    `${avgPostPercent}%`, Math.round((avgPostPercent / 100) * stats.questionsStats.length),
-    `${100 - avgPostPercent}%`, Math.round(((100 - avgPostPercent) / 100) * stats.questionsStats.length),
-    `${avgImprovement > 0 ? '+' : ''}${avgImprovement}%`,
-  ]);
-  const wsCat = XLSX.utils.aoa_to_sheet(catData);
-  wsCat['!cols'] = [{ wch: 18 }, { wch: 14 }, { wch: 16 }, { wch: 14 }, { wch: 16 }, { wch: 14 }, { wch: 16 }, { wch: 14 }, { wch: 16 }, { wch: 14 }, { wch: 12 }];
-
+  const wsCat = buildSheet(catRows);
+  wsCat['!cols'] = [16, 14, 12, 12, 12, 12, 12].map(w => ({ wch: w }));
+  wsCat['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 6 } }];
   XLSX.utils.book_append_sheet(wb, wsCat, 'تحليل مستويات الصعوبة');
-  const qHeader = ['#', 'السؤال', 'المستوى', 'صح قبل %', 'صح قبل عدد', 'غلط قبل عدد', 'إجمالي قبل', 'صح بعد %', 'صح بعد عدد', 'غلط بعد عدد', 'إجمالي بعد', 'التحسن'];
-  const qRows = stats.questionsStats.map((q, i) => {
-    const cat = q.category || 'A';
-    const catLabel = cat === 'A' ? 'سهل' : cat === 'B' ? 'متوسط' : 'صعب';
-    return [
-      i + 1,
-      q.question?.ar || q.question || '',
-      catLabel,
-      q.preStats.percent,
-      q.preStats.correct,
-      q.preStats.total - q.preStats.correct,
-      q.preStats.total,
-      q.postStats.percent,
-      q.postStats.correct,
-      q.postStats.total - q.postStats.correct,
-      q.postStats.total,
-      q.improvement,
-    ];
-  });
-  const wsQ = XLSX.utils.aoa_to_sheet([qHeader, ...qRows]);
-  wsQ['!cols'] = [{ wch: 4 }, { wch: 55 }, { wch: 10 }, { wch: 10 }, { wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 10 }, { wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 10 }];
+
+  const getCatLabel = (cat) => cat === 'A' ? 'سهل' : cat === 'B' ? 'متوسط' : cat === 'C' ? 'صعب' : 'خاصة';
+  const qHeaderLabels = ['#', 'السؤال', 'المستوى', 'صح قبل %', 'صح قبل عدد', 'غلط قبل عدد', 'إجمالي قبل', 'صح بعد %', 'صح بعد عدد', 'غلط بعد عدد', 'إجمالي بعد', 'التحسن'];
+  const qRows = [
+    [titleCell('تفاصيل الأسئلة — ملخص إحصائي'), ...Array(11).fill(makeCell(''))],
+    Array(12).fill(makeCell('')),
+    qHeaderLabels.map(headerCell),
+    ...stats.questionsStats.map((q, i) => {
+      const cat = q.category || 'A';
+      const imp = q.improvement;
+      const impColor = imp > 0 ? COLOR.correctLight : imp < 0 ? COLOR.wrongLight : COLOR.naGrayLight;
+      const impFont = imp > 0 ? COLOR.correctDark : imp < 0 ? COLOR.wrongDark : COLOR.naGray;
+      return [
+        makeCell(i + 1),
+        { ...questionCell(q.question?.ar || q.question || '') },
+        makeCell(getCatLabel(cat), 'FFECF0F1', 'FF2C3E50'),
+        makeCell(`${q.preStats.percent}%`, COLOR.correctLight, COLOR.correctDark),
+        makeCell(q.preStats.correct, COLOR.correctLight, COLOR.correctDark),
+        makeCell(q.preStats.total - q.preStats.correct, COLOR.wrongLight, COLOR.wrongDark),
+        makeCell(q.preStats.total),
+        makeCell(`${q.postStats.percent}%`, COLOR.correctLight2, COLOR.correctDark2),
+        makeCell(q.postStats.correct, COLOR.correctLight2, COLOR.correctDark2),
+        makeCell(q.postStats.total - q.postStats.correct, COLOR.wrongLight2, COLOR.wrongDark2),
+        makeCell(q.postStats.total),
+        makeCell(`${imp > 0 ? '+' : ''}${imp}%`, impColor, impFont, true),
+      ];
+    }),
+  ];
+  const wsQ = buildSheet(qRows);
+  wsQ['!cols'] = [4, 50, 10, 10, 12, 12, 12, 10, 12, 12, 12, 10].map(w => ({ wch: w }));
+  wsQ['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 11 } }];
   XLSX.utils.book_append_sheet(wb, wsQ, 'تفاصيل الأسئلة');
 
-  // ── ورقة 4: التصنيفات والمؤشرات ──
   const qs = stats.questionsStats;
   const topPreCorrect = [...qs].sort((a, b) => b.preStats.percent - a.preStats.percent).slice(0, 5);
   const topPostCorrect = [...qs].sort((a, b) => b.postStats.percent - a.postStats.percent).slice(0, 5);
@@ -392,32 +270,147 @@ async function exportToExcel(stats, avgPrePercent, avgPostPercent, avgImprovemen
   const mostWrongPost = [...qs].sort((a, b) => a.postStats.percent - b.postStats.percent).slice(0, 5);
   const mostImproved = [...qs].sort((a, b) => b.improvement - a.improvement).slice(0, 5);
 
-  const rankData = [
-    ['التصنيفات والمؤشرات'],
-    [],
-    ['أعلى 5 أسئلة إجابة صحيحة — قبل الشرح'],
-    ['#', 'السؤال', 'المستوى', 'نسبة الصح'],
-    ...topPreCorrect.map((q, i) => [i + 1, q.question?.ar || q.question || '', q.category === 'A' ? 'سهل' : q.category === 'B' ? 'متوسط' : 'صعب', `${q.preStats.percent}%`]),
-    [],
-    ['أعلى 5 أسئلة إجابة صحيحة — بعد الشرح'],
-    ['#', 'السؤال', 'المستوى', 'نسبة الصح'],
-    ...topPostCorrect.map((q, i) => [i + 1, q.question?.ar || q.question || '', q.category === 'A' ? 'سهل' : q.category === 'B' ? 'متوسط' : 'صعب', `${q.postStats.percent}%`]),
-    [],
-    ['أكثر 5 أسئلة إجابة خاطئة — قبل الشرح'],
-    ['#', 'السؤال', 'المستوى', 'نسبة الغلط'],
-    ...mostWrongPre.map((q, i) => [i + 1, q.question?.ar || q.question || '', q.category === 'A' ? 'سهل' : q.category === 'B' ? 'متوسط' : 'صعب', `${100 - q.preStats.percent}%`]),
-    [],
-    ['أكثر 5 أسئلة إجابة خاطئة — بعد الشرح (تحتاج مراجعة)'],
-    ['#', 'السؤال', 'المستوى', 'نسبة الغلط'],
-    ...mostWrongPost.map((q, i) => [i + 1, q.question?.ar || q.question || '', q.category === 'A' ? 'سهل' : q.category === 'B' ? 'متوسط' : 'صعب', `${100 - q.postStats.percent}%`]),
-    [],
-    ['أكثر 5 أسئلة تحسناً بعد الشرح'],
-    ['#', 'السؤال', 'المستوى', 'قبل', 'بعد', 'التحسن'],
-    ...mostImproved.map((q, i) => [i + 1, q.question?.ar || q.question || '', q.category === 'A' ? 'سهل' : q.category === 'B' ? 'متوسط' : 'صعب', `${q.preStats.percent}%`, `${q.postStats.percent}%`, `+${q.improvement}%`]),
+  const sectionTitle = (text, cols = 4) => {
+    const cells = [titleCell(text), ...Array(cols - 1).fill(makeCell(''))];
+    return cells;
+  };
+  const rankHeader4 = (labels) => labels.map(headerCell);
+
+  const rankRows = [
+    sectionTitle('التصنيفات والمؤشرات', 6),
+    Array(6).fill(makeCell('')),
+
+    sectionTitle('⬆ أعلى 5 أسئلة إجابة صحيحة — قبل الشرح', 4),
+    rankHeader4(['#', 'السؤال', 'المستوى', 'نسبة الصح']),
+    ...topPreCorrect.map((q, i) => [
+      makeCell(i + 1), questionCell(q.question?.ar || q.question || ''), makeCell(getCatLabel(q.category), 'FFECF0F1'),
+      makeCell(`${q.preStats.percent}%`, COLOR.correctLight, COLOR.correctDark, true),
+    ]),
+    Array(4).fill(makeCell('')),
+
+    sectionTitle('⬆ أعلى 5 أسئلة إجابة صحيحة — بعد الشرح', 4),
+    rankHeader4(['#', 'السؤال', 'المستوى', 'نسبة الصح']),
+    ...topPostCorrect.map((q, i) => [
+      makeCell(i + 1), questionCell(q.question?.ar || q.question || ''), makeCell(getCatLabel(q.category), 'FFECF0F1'),
+      makeCell(`${q.postStats.percent}%`, COLOR.correctLight2, COLOR.correctDark2, true),
+    ]),
+    Array(4).fill(makeCell('')),
+
+    sectionTitle('⬇ أكثر 5 أسئلة إجابة خاطئة — قبل الشرح', 4),
+    rankHeader4(['#', 'السؤال', 'المستوى', 'نسبة الغلط']),
+    ...mostWrongPre.map((q, i) => [
+      makeCell(i + 1), questionCell(q.question?.ar || q.question || ''), makeCell(getCatLabel(q.category), 'FFECF0F1'),
+      makeCell(`${100 - q.preStats.percent}%`, COLOR.wrongLight, COLOR.wrongDark, true),
+    ]),
+    Array(4).fill(makeCell('')),
+
+    sectionTitle('⚠ أكثر 5 أسئلة إجابة خاطئة — بعد الشرح (تحتاج مراجعة)', 4),
+    rankHeader4(['#', 'السؤال', 'المستوى', 'نسبة الغلط']),
+    ...mostWrongPost.map((q, i) => [
+      makeCell(i + 1), questionCell(q.question?.ar || q.question || ''), makeCell(getCatLabel(q.category), 'FFECF0F1'),
+      makeCell(`${100 - q.postStats.percent}%`, COLOR.wrongLight2, COLOR.wrongDark2, true),
+    ]),
+    Array(6).fill(makeCell('')),
+
+    sectionTitle('✨ أكثر 5 أسئلة تحسناً بعد الشرح', 6),
+    ['#', 'السؤال', 'المستوى', 'قبل', 'بعد', 'التحسن'].map(headerCell),
+    ...mostImproved.map((q, i) => [
+      makeCell(i + 1), questionCell(q.question?.ar || q.question || ''), makeCell(getCatLabel(q.category), 'FFECF0F1'),
+      makeCell(`${q.preStats.percent}%`, COLOR.correctLight, COLOR.correctDark),
+      makeCell(`${q.postStats.percent}%`, COLOR.correctLight2, COLOR.correctDark2),
+      makeCell(`+${q.improvement}%`, COLOR.correctLight2, COLOR.correctDark2, true),
+    ]),
   ];
-  const wsRank = XLSX.utils.aoa_to_sheet(rankData);
-  wsRank['!cols'] = [{ wch: 4 }, { wch: 60 }, { wch: 10 }, { wch: 12 }, { wch: 12 }, { wch: 12 }];
+  const wsRank = buildSheet(rankRows);
+  wsRank['!cols'] = [4, 55, 10, 12, 12, 12].map(w => ({ wch: w }));
   XLSX.utils.book_append_sheet(wb, wsRank, 'التصنيفات والمؤشرات');
+
+  const { collection: col, getDocs: gd } = await import('firebase/firestore');
+  const { db: firestore } = await import('../firebase/config');
+  const sessionsSnap = await gd(col(firestore, 'sessions'));
+  const sessions = [];
+  sessionsSnap.forEach(d => sessions.push({ uid: d.id, ...d.data() }));
+
+  const sortedSessions = sessions.filter(s =>
+    (s.answers_pre && Object.keys(s.answers_pre).length > 0) ||
+    (s.answers_post && Object.keys(s.answers_post).length > 0)
+  );
+
+  ['A', 'B', 'C', 'S'].forEach(cat => {
+    const catLabel = cat === 'A' ? 'سهل' : cat === 'B' ? 'متوسط' : cat === 'C' ? 'صعب' : 'خاصة';
+    const sheetName = `فئة ${cat} — ${catLabel}`;
+    const catQuestions = stats.questionsStats.filter(q => (q.category || 'A') === cat);
+    if (catQuestions.length === 0) return;
+
+    const totalCols = 1 + sortedSessions.length * 4;
+    const headerRow1 = [
+      titleCell(`فئة ${cat} — ${catLabel} | عدد الأسئلة: ${catQuestions.length} | عدد الطلاب: ${sortedSessions.length}`),
+      ...Array(totalCols - 1).fill(makeCell('')),
+    ];
+
+    const headerRow2 = [headerCell('السؤال')];
+    sortedSessions.forEach((_, idx) => {
+      const name = `طالب ${idx + 1}`;
+      headerRow2.push(headerCell(`${name} — قبل`));
+      headerRow2.push(headerCell('ق'));
+      headerRow2.push(headerCell(`${name} — بعد`));
+      headerRow2.push(headerCell('ب'));
+    });
+
+    const dataRows = catQuestions.map((q) => {
+      const correctAnswerIdx = typeof q.correctAnswer === 'number'
+        ? q.correctAnswer : parseInt(q.correctAnswer, 10);
+      const optionsArr = Array.isArray(q.options)
+        ? q.options : Object.values(q.options || {});
+
+      const row = [questionCell(q.question?.ar || q.question || '')];
+
+      sortedSessions.forEach((session) => {
+        const preRaw = session.answers_pre?.[q.id];
+        if (preRaw !== undefined && preRaw !== null) {
+          const preIdx = parseInt(String(preRaw), 10);
+          const preOpt = optionsArr[preIdx];
+          const preText = preOpt?.ar || preOpt?.en || preOpt || String(preRaw);
+          const preOK = preIdx === correctAnswerIdx;
+          row.push(answerCell(preText, preOK, false, 'pre'));
+          row.push(symbolCell(preOK ? '✓' : '✗', preOK, false, 'pre'));
+        } else {
+          row.push(answerCell('لم يجب', false, true, 'pre'));
+          row.push(symbolCell('—', false, true, 'pre'));
+        }
+
+        const postRaw = session.answers_post?.[q.id];
+        if (postRaw !== undefined && postRaw !== null) {
+          const postIdx = parseInt(String(postRaw), 10);
+          const postOpt = optionsArr[postIdx];
+          const postText = postOpt?.ar || postOpt?.en || postOpt || String(postRaw);
+          const postOK = postIdx === correctAnswerIdx;
+          row.push(answerCell(postText, postOK, false, 'post'));
+          row.push(symbolCell(postOK ? '✓' : '✗', postOK, false, 'post'));
+        } else {
+          row.push(answerCell('لم يجب', false, true, 'post'));
+          row.push(symbolCell('—', false, true, 'post'));
+        }
+      });
+
+      return row;
+    });
+
+    const ws = buildSheet([headerRow1, headerRow2, ...dataRows]);
+
+    const colWidths = [{ wch: 50 }];
+    sortedSessions.forEach(() => {
+      colWidths.push({ wch: 28 });
+      colWidths.push({ wch: 5 });
+      colWidths.push({ wch: 28 });
+      colWidths.push({ wch: 5 });
+    });
+    ws['!cols'] = colWidths;
+
+    ws['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: totalCols - 1 } }];
+
+    XLSX.utils.book_append_sheet(wb, ws, sheetName);
+  });
 
   XLSX.writeFile(wb, `تقرير_نظام_الذكاء_البحثي_${Date.now()}.xlsx`);
 }
@@ -425,7 +418,7 @@ export default function AnalyticsDashboard() {
   const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(null);
   const [activeTab, setActiveTab] = useState('overview');
-  const [categoryStats, setCategoryStats] = useState({ A: null, B: null, C: null });
+  const [categoryStats, setCategoryStats] = useState({ A: null, B: null, C: null, S: null });
   const [stats, setStats] = useState({
     totalStudents: 0,
     funnel: { started: 0, preDone: 0, postDone: 0 },
@@ -474,7 +467,7 @@ export default function AnalyticsDashboard() {
         });
 
         setStats({ totalStudents, funnel: { started: totalStudents, preDone, postDone }, questionsStats: analyzedQuestions });
-        const cats = { A: [], B: [], C: [] };
+        const cats = { A: [], B: [], C: [], S: [] };
         analyzedQuestions.forEach(q => {
           const c = q.category || 'A';
           if (cats[c]) cats[c].push(q);
@@ -485,7 +478,7 @@ export default function AnalyticsDashboard() {
           avgPost: arr.length > 0 ? Math.round(arr.reduce((a, q) => a + q.postStats.percent, 0) / arr.length) : 0,
           improvement: arr.length > 0 ? Math.round(arr.reduce((a, q) => a + q.improvement, 0) / arr.length) : 0,
         });
-        setCategoryStats({ A: buildCatStats(cats.A), B: buildCatStats(cats.B), C: buildCatStats(cats.C) });
+        setCategoryStats({ A: buildCatStats(cats.A), B: buildCatStats(cats.B), C: buildCatStats(cats.C), S: buildCatStats(cats.S) });
       } catch (err) {
         console.error('Analytics fetch error:', err);
       }
@@ -507,11 +500,11 @@ export default function AnalyticsDashboard() {
   const preWrong = [...qs].sort((a, b) => a.preStats.percent - b.preStats.percent).slice(0, 5);
   const postWrong = [...qs].sort((a, b) => a.postStats.percent - b.postStats.percent).slice(0, 5);
 
-  const handleExport = async (type) => {
-    setExporting(type);
+  const handleExport = async () => {
+    setExporting('excel');
     try {
-      if (type === 'pdf') await exportToPDF(stats, avgPrePercent, avgPostPercent, avgImprovement, categoryStats);
-      else await exportToExcel(stats, avgPrePercent, avgPostPercent, avgImprovement, categoryStats);
+      await exportToExcel(stats, avgPrePercent, avgPostPercent, avgImprovement, categoryStats);
+
     } catch (e) {
       console.error('Export error:', e);
       alert(`فشل التصدير: ${e.message}`);
@@ -548,20 +541,12 @@ export default function AnalyticsDashboard() {
         </div>
         <div className="flex items-center gap-2">
           <button
-            onClick={() => handleExport('excel')}
+            onClick={() => handleExport()}
             disabled={!!exporting || qs.length === 0}
             className="flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/20 transition-all disabled:opacity-40 disabled:cursor-not-allowed"
           >
             {exporting === 'excel' ? <Icon.Loader /> : <Icon.Table />}
             Excel
-          </button>
-          <button
-            onClick={() => handleExport('pdf')}
-            disabled={!!exporting || qs.length === 0}
-            className="flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold bg-rose-500/10 border border-rose-500/30 text-rose-400 hover:bg-rose-500/20 transition-all disabled:opacity-40 disabled:cursor-not-allowed"
-          >
-            {exporting === 'pdf' ? <Icon.Loader /> : <Icon.FileText />}
-            PDF
           </button>
         </div>
       </div>
@@ -726,7 +711,7 @@ export default function AnalyticsDashboard() {
               <Icon.Chart /> الأداء حسب الفئة
             </h3>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              {['A', 'B', 'C'].map(cat => {
+              {['A', 'B', 'C', 'S'].map(cat => {
                 const s = categoryStats[cat];
                 if (!s) return null;
                 return (
@@ -855,7 +840,7 @@ export default function AnalyticsDashboard() {
               <Icon.Chart /> مقارنة الفئات A / B / C
             </h4>
             <div className="space-y-4">
-              {['A', 'B', 'C'].map(cat => {
+              {['A', 'B', 'C', 'S'].map(cat => {
                 const s = categoryStats[cat];
                 if (!s) return null;
                 return (

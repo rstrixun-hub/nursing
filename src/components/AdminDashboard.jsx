@@ -630,7 +630,7 @@ export default function AdminDashboard() {
               {/* Navigation Bar */}
               {/* Category Selector */}
               <div className="glass-card rounded-2xl p-1.5 mb-4 flex gap-1.5">
-                {['A', 'B', 'C'].map(cat => (
+                {['A', 'B', 'C', 'S'].map(cat => (
                   <button
                     key={cat}
                     type="button"
