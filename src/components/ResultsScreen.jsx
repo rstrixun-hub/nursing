@@ -114,8 +114,9 @@ export default function ResultsScreen() {
         const fetchData = async () => {
             try {
                 const qSnap = await getDocs(collection(db, 'questions'));
-                const qs = [];
-                qSnap.forEach(d => qs.push({ id: d.id, ...d.data() }));
+                const qsAll = [];
+                qSnap.forEach(d => qsAll.push({ id: d.id, ...d.data() }));
+                const qs = qsAll.filter(q => q.category !== 'A');
 
                 if (studentId) {
                     const sessionDoc = await getDoc(doc(db, 'sessions', studentId));

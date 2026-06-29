@@ -163,8 +163,11 @@ export default function QuizScreen({ quizType, onComplete }) {
         const fetchQuestions = async () => {
             try {
                 const snapshot = await getDocs(query(collection(db, 'questions'), orderBy('createdAt')));
-                const docs = [];
+                let docs = [];
                 snapshot.forEach(d => docs.push({ id: d.id, ...d.data() }));
+                if (quizType === 'post') {
+                    docs = docs.filter(q => q.category !== 'A');
+                }
                 setQuestions(docs);
             } catch (err) {
                 console.error('Error fetching questions:', err);
@@ -172,7 +175,7 @@ export default function QuizScreen({ quizType, onComplete }) {
             setLoading(false);
         };
         fetchQuestions();
-    }, []);
+    }, [quizType]);
 
     const answeredCount = Object.keys(selectedAnswers).length;
     const remainingCount = questions.length - answeredCount;

@@ -90,15 +90,14 @@ function RankBadge({ rank }) {
 async function exportToExcel(stats, avgPrePercent, avgPostPercent, avgImprovement, categoryStats) {
 
   const XLSX = await import('xlsx-js-style');
+  const OPTION_CHARS = ['A', 'B', 'C', 'D', 'E'];
 
   const wb = XLSX.utils.book_new();
   const now = new Date().toLocaleDateString('ar-EG');
   const funnelRate = stats.funnel.started > 0
     ? Math.round((stats.funnel.postDone / stats.funnel.started) * 100) : 0;
 
-  // ══════════════════════════════════════════
-  // الألوان المستخدمة
-  // ══════════════════════════════════════════
+
   const COLOR = {
 
     correctDark: 'FF1B5E20',
@@ -331,10 +330,14 @@ async function exportToExcel(stats, avgPrePercent, avgPostPercent, avgImprovemen
   const sessions = [];
   sessionsSnap.forEach(d => sessions.push({ uid: d.id, ...d.data() }));
 
-  const sortedSessions = sessions.filter(s =>
-    (s.answers_pre && Object.keys(s.answers_pre).length > 0) ||
-    (s.answers_post && Object.keys(s.answers_post).length > 0)
-  );
+  const sortedSessions = sessions
+    .filter(s =>
+      (s.answers_pre && Object.keys(s.answers_pre).length > 0) ||
+      (s.answers_post && Object.keys(s.answers_post).length > 0)
+    )
+    .sort((a, b) => new Date(b.lastUpdate || 0) - new Date(a.lastUpdate || 0));
+
+
 
   ['A', 'B', 'C', 'S'].forEach(cat => {
     const catLabel = cat === 'A' ? 'سهل' : cat === 'B' ? 'متوسط' : cat === 'C' ? 'صعب' : 'خاصة';
@@ -342,7 +345,8 @@ async function exportToExcel(stats, avgPrePercent, avgPostPercent, avgImprovemen
     const catQuestions = stats.questionsStats.filter(q => (q.category || 'A') === cat);
     if (catQuestions.length === 0) return;
 
-    const totalCols = 1 + sortedSessions.length * 4;
+    const colsPerStudent = cat === 'A' ? 3 : 6;
+    const totalCols = 1 + sortedSessions.length * colsPerStudent;
     const headerRow1 = [
       titleCell(`فئة ${cat} — ${catLabel} | عدد الأسئلة: ${catQuestions.length} | عدد الطلاب: ${sortedSessions.length}`),
       ...Array(totalCols - 1).fill(makeCell('')),
@@ -351,10 +355,14 @@ async function exportToExcel(stats, avgPrePercent, avgPostPercent, avgImprovemen
     const headerRow2 = [headerCell('السؤال')];
     sortedSessions.forEach((_, idx) => {
       const name = `طالب ${idx + 1}`;
+      headerRow2.push(headerCell('ح'));
       headerRow2.push(headerCell(`${name} — قبل`));
       headerRow2.push(headerCell('ق'));
-      headerRow2.push(headerCell(`${name} — بعد`));
-      headerRow2.push(headerCell('ب'));
+      if (cat !== 'A') {
+        headerRow2.push(headerCell('ح'));
+        headerRow2.push(headerCell(`${name} — بعد`));
+        headerRow2.push(headerCell('ب'));
+      }
     });
 
     const dataRows = catQuestions.map((q) => {
@@ -370,26 +378,32 @@ async function exportToExcel(stats, avgPrePercent, avgPostPercent, avgImprovemen
         if (preRaw !== undefined && preRaw !== null) {
           const preIdx = parseInt(String(preRaw), 10);
           const preOpt = optionsArr[preIdx];
-          const preText = preOpt?.ar || preOpt?.en || preOpt || String(preRaw);
+          const preChar = OPTION_CHARS[preIdx] || String(preRaw);
           const preOK = preIdx === correctAnswerIdx;
-          row.push(answerCell(preText, preOK, false, 'pre'));
+          row.push(symbolCell(preChar, preOK, false, 'pre'));
+          row.push(answerCell(preOpt?.ar || preOpt?.en || preOpt || String(preRaw), preOK, false, 'pre'));
           row.push(symbolCell(preOK ? '✓' : '✗', preOK, false, 'pre'));
         } else {
+          row.push(symbolCell('—', false, true, 'pre'));
           row.push(answerCell('لم يجب', false, true, 'pre'));
           row.push(symbolCell('—', false, true, 'pre'));
         }
 
-        const postRaw = session.answers_post?.[q.id];
-        if (postRaw !== undefined && postRaw !== null) {
-          const postIdx = parseInt(String(postRaw), 10);
-          const postOpt = optionsArr[postIdx];
-          const postText = postOpt?.ar || postOpt?.en || postOpt || String(postRaw);
-          const postOK = postIdx === correctAnswerIdx;
-          row.push(answerCell(postText, postOK, false, 'post'));
-          row.push(symbolCell(postOK ? '✓' : '✗', postOK, false, 'post'));
-        } else {
-          row.push(answerCell('لم يجب', false, true, 'post'));
-          row.push(symbolCell('—', false, true, 'post'));
+        if (cat !== 'A') {
+          const postRaw = session.answers_post?.[q.id];
+          if (postRaw !== undefined && postRaw !== null) {
+            const postIdx = parseInt(String(postRaw), 10);
+            const postOpt = optionsArr[postIdx];
+            const postChar = OPTION_CHARS[postIdx] || String(postRaw);
+            const postOK = postIdx === correctAnswerIdx;
+            row.push(symbolCell(postChar, postOK, false, 'post'));
+            row.push(answerCell(postOpt?.ar || postOpt?.en || postOpt || String(postRaw), postOK, false, 'post'));
+            row.push(symbolCell(postOK ? '✓' : '✗', postOK, false, 'post'));
+          } else {
+            row.push(symbolCell('—', false, true, 'post'));
+            row.push(answerCell('لم يجب', false, true, 'post'));
+            row.push(symbolCell('—', false, true, 'post'));
+          }
         }
       });
 
@@ -400,10 +414,14 @@ async function exportToExcel(stats, avgPrePercent, avgPostPercent, avgImprovemen
 
     const colWidths = [{ wch: 50 }];
     sortedSessions.forEach(() => {
-      colWidths.push({ wch: 28 });
       colWidths.push({ wch: 5 });
       colWidths.push({ wch: 28 });
       colWidths.push({ wch: 5 });
+      if (cat !== 'A') {
+        colWidths.push({ wch: 5 });
+        colWidths.push({ wch: 28 });
+        colWidths.push({ wch: 5 });
+      }
     });
     ws['!cols'] = colWidths;
 
