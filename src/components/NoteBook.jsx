@@ -123,7 +123,7 @@ export default function NoteBook({ uid, videoId, isAr }) {
                     'Content-Type': 'application/json',
                 },
                 body: JSON.stringify({
-                    model: 'llama-3.1-8b-instant',
+                    model: 'openai/gpt-oss-120b',
                     messages: [
                         {
                             role: 'system',
@@ -131,7 +131,7 @@ export default function NoteBook({ uid, videoId, isAr }) {
                         },
                         { role: 'user', content: prompts[type] }
                     ],
-                    max_tokens: 600,
+                    max_tokens: 1500,
                     temperature: 0.7,
                 }),
             });
