@@ -96,6 +96,7 @@ async function exportToExcel(stats, avgPrePercent, avgPostPercent, avgImprovemen
   const now = new Date().toLocaleDateString('ar-EG');
   const funnelRate = stats.funnel.started > 0
     ? Math.round((stats.funnel.postDone / stats.funnel.started) * 100) : 0;
+  const qsCmp = stats.questionsStats.filter(q => q.postApplicable);
 
 
   const COLOR = {
@@ -186,17 +187,19 @@ async function exportToExcel(stats, avgPrePercent, avgPostPercent, avgImprovemen
     [makeCell('إجمالي الطلاب المسجلين في النظام', 'FFECF0F1', 'FF2C3E50', false, false), makeCell(stats.totalStudents, 'FFECF0F1', 'FF2C3E50', true, false)],
     [makeCell('الطلاب الذين أنهوا التقييم المبدئي'), makeCell(stats.funnel.preDone)],
     [makeCell('الطلاب الذين أتموا التقييم النهائي'), makeCell(stats.funnel.postDone)],
-    [makeCell('الطلاب الذين تسربوا (لم يكملوا)', COLOR.wrongLight, COLOR.wrongDark), makeCell(stats.funnel.started - stats.funnel.postDone, COLOR.wrongLight, COLOR.wrongDark, true)],
+    [makeCell('الطلاب الذين لم يكملوا الرحلة', COLOR.wrongLight, COLOR.wrongDark), makeCell(stats.funnel.started - stats.funnel.postDone, COLOR.wrongLight, COLOR.wrongDark, true)],
+    [makeCell('   منهم: لم يكملوا التقييم المبدئي', COLOR.wrongLight, COLOR.wrongDark), makeCell(stats.funnel.started - stats.funnel.preDone, COLOR.wrongLight, COLOR.wrongDark, true)],
+    [makeCell('   ومنهم: أكملوا المبدئي ولم يكملوا النهائي', COLOR.wrongLight, COLOR.wrongDark), makeCell(stats.funnel.preDone - stats.funnel.postDone, COLOR.wrongLight, COLOR.wrongDark, true)],
     [makeCell('معدل إتمام الرحلة الكاملة'), makeCell(`${funnelRate}%`, COLOR.correctLight, COLOR.correctDark, true)],
     [makeCell(''), makeCell('')],
     [headerCell('ثانياً: المتوسطات العامة'), headerCell('')],
     [makeCell('متوسط الإجابات الصحيحة — قبل الشرح'), makeCell(`${avgPrePercent}%`, COLOR.correctLight, COLOR.correctDark, true)],
     [makeCell('متوسط الإجابات الصحيحة — بعد الشرح'), makeCell(`${avgPostPercent}%`, COLOR.correctLight2, COLOR.correctDark2, true)],
     [makeCell('متوسط التحسن بعد الشرح'), makeCell(`${avgImprovement > 0 ? '+' : ''}${avgImprovement}%`, avgImprovement > 0 ? COLOR.correctLight : COLOR.wrongLight, avgImprovement > 0 ? COLOR.correctDark : COLOR.wrongDark, true)],
-    [makeCell('إجمالي الأسئلة'), makeCell(stats.questionsStats.length)],
-    [makeCell('أسئلة تحسّن أداؤها', COLOR.correctLight, COLOR.correctDark), makeCell(stats.questionsStats.filter(q => q.improvement > 0).length, COLOR.correctLight, COLOR.correctDark, true)],
-    [makeCell('أسئلة تراجع أداؤها', COLOR.wrongLight, COLOR.wrongDark), makeCell(stats.questionsStats.filter(q => q.improvement < 0).length, COLOR.wrongLight, COLOR.wrongDark, true)],
-    [makeCell('أسئلة بلا تغيير', COLOR.naGrayLight, COLOR.naGray), makeCell(stats.questionsStats.filter(q => q.improvement === 0).length, COLOR.naGrayLight, COLOR.naGray, true)],
+    [makeCell('إجمالي الأسئلة (منها أسئلة المقارنة بدون A)'), makeCell(`${stats.questionsStats.length} (${qsCmp.length})`)],
+    [makeCell('أسئلة تحسّن أداؤها', COLOR.correctLight, COLOR.correctDark), makeCell(qsCmp.filter(q => q.improvement > 0).length, COLOR.correctLight, COLOR.correctDark, true)],
+    [makeCell('أسئلة تراجع أداؤها', COLOR.wrongLight, COLOR.wrongDark), makeCell(qsCmp.filter(q => q.improvement < 0).length, COLOR.wrongLight, COLOR.wrongDark, true)],
+    [makeCell('أسئلة بلا تغيير', COLOR.naGrayLight, COLOR.naGray), makeCell(qsCmp.filter(q => q.improvement === 0).length, COLOR.naGrayLight, COLOR.naGray, true)],
   ];
   const wsSummary = buildSheet(summaryRows);
   wsSummary['!cols'] = [{ wch: 45 }, { wch: 20 }];
@@ -211,7 +214,7 @@ async function exportToExcel(stats, avgPrePercent, avgPostPercent, avgImprovemen
   ['A', 'B', 'C', 'S'].forEach(cat => {
     const label = cat === 'A' ? 'A — سهل' : cat === 'B' ? 'B — متوسط' : cat === 'C' ? 'C — صعب' : 'S — خاصة';
     const s = categoryStats[cat];
-    if (s && s.count > 0) {
+    if (s && s.count > 0 && s.hasPost) {
       const impColor = s.improvement > 0 ? COLOR.correctLight : s.improvement < 0 ? COLOR.wrongLight : COLOR.naGrayLight;
       const impFontC = s.improvement > 0 ? COLOR.correctDark : s.improvement < 0 ? COLOR.wrongDark : COLOR.naGray;
       catRows.push([
@@ -264,10 +267,10 @@ async function exportToExcel(stats, avgPrePercent, avgPostPercent, avgImprovemen
 
   const qs = stats.questionsStats;
   const topPreCorrect = [...qs].sort((a, b) => b.preStats.percent - a.preStats.percent).slice(0, 5);
-  const topPostCorrect = [...qs].sort((a, b) => b.postStats.percent - a.postStats.percent).slice(0, 5);
+  const topPostCorrect = [...qsCmp].sort((a, b) => b.postStats.percent - a.postStats.percent).slice(0, 5);
   const mostWrongPre = [...qs].sort((a, b) => a.preStats.percent - b.preStats.percent).slice(0, 5);
-  const mostWrongPost = [...qs].sort((a, b) => a.postStats.percent - b.postStats.percent).slice(0, 5);
-  const mostImproved = [...qs].sort((a, b) => b.improvement - a.improvement).slice(0, 5);
+  const mostWrongPost = [...qsCmp].sort((a, b) => a.postStats.percent - b.postStats.percent).slice(0, 5);
+  const mostImproved = [...qsCmp].sort((a, b) => b.improvement - a.improvement).slice(0, 5);
 
   const sectionTitle = (text, cols = 4) => {
     const cells = [titleCell(text), ...Array(cols - 1).fill(makeCell(''))];
@@ -336,6 +339,100 @@ async function exportToExcel(stats, avgPrePercent, avgPostPercent, avgImprovemen
       (s.answers_post && Object.keys(s.answers_post).length > 0)
     )
     .sort((a, b) => new Date(b.lastUpdate || 0) - new Date(a.lastUpdate || 0));
+
+  const preIds = new Set(stats.questionsStats.map(q => q.id));
+  const postIds = new Set(stats.questionsStats.filter(q => q.category !== 'A').map(q => q.id));
+  const preTotal = preIds.size;
+  const postTotal = postIds.size;
+  const countIn = (obj, ids) => obj ? Object.keys(obj).filter(k => ids.has(k)).length : 0;
+  const toMs = (v) => {
+    if (!v) return 0;
+    if (v.toDate) return v.toDate().getTime() || 0;
+    if (typeof v.seconds === 'number') return v.seconds * 1000;
+    const t = new Date(v).getTime();
+    return isNaN(t) ? 0 : t;
+  };
+  const fmtDate = (v) => { const t = toMs(v); return t ? new Date(t).toLocaleString('ar-EG') : '—'; };
+
+  const ST = {
+    none: { order: 0, label: 'لم يجب على أي سؤال', bg: COLOR.wrongLight, fg: COLOR.wrongDark },
+    prePartial: { order: 1, label: 'بدأ المبدئي ولم يُرسله', bg: 'FFFFE5D0', fg: 'FF8A4B08' },
+    odd: { order: 2, label: 'نهائي بدون مبدئي مكتمل (غير متسق)', bg: COLOR.naGrayLight, fg: COLOR.naGray },
+    preOnly: { order: 3, label: 'أرسل المبدئي ولم يبدأ النهائي', bg: 'FFD1ECF1', fg: 'FF0C5460' },
+    postPartial: { order: 4, label: 'بدأ النهائي ولم يُرسله', bg: 'FFFFF3CD', fg: 'FF856404' },
+    full: { order: 5, label: 'أتم المبدئي والنهائي (أرسلهما)', bg: COLOR.correctLight, fg: COLOR.correctDark },
+  };
+
+  const studentRecords = sessions.map(s => {
+    const preRaw = s.answers_pre ? Object.keys(s.answers_pre).length : 0;
+    const postRaw = s.answers_post ? Object.keys(s.answers_post).length : 0;
+    const preN = countIn(s.answers_pre, preIds);
+    const postN = countIn(s.answers_post, postIds);
+    const step = Number(s.currentStep) || 0;
+    const preDone = step >= 2 || (preTotal > 0 && preN >= preTotal);
+    const postDone = step >= 4 || (postTotal > 0 && postN >= postTotal);
+    const status = preDone && postDone ? 'full'
+      : preDone && postRaw > 0 ? 'postPartial'
+        : preDone ? 'preOnly'
+          : postRaw > 0 ? 'odd'
+            : preRaw > 0 ? 'prePartial'
+              : 'none';
+    return { s, status, preRaw, postRaw, preN, postN, step };
+  }).sort((a, b) => ST[a.status].order - ST[b.status].order
+    || toMs(b.s.lastUpdate) - toMs(a.s.lastUpdate));
+
+  const cnt = (k) => studentRecords.filter(r => r.status === k).length;
+  const noPreAnswers = studentRecords.filter(r => r.preRaw === 0).length;
+  const anyPreAnswers = studentRecords.filter(r => r.preRaw > 0).length;
+  console.log('STATUS CHECK', {
+    total: studentRecords.length, noPreAnswers, anyPreAnswers,
+    none: cnt('none'), prePartial: cnt('prePartial'), odd: cnt('odd'),
+    preOnly: cnt('preOnly'), postPartial: cnt('postPartial'), full: cnt('full'),
+    preTotal, postTotal,
+  });
+
+  const sessionDetails = (s) => Object.entries(s)
+    .filter(([k, v]) => !['uid', 'answers_pre', 'answers_post'].includes(k) && v !== null && v !== undefined && v !== '')
+    .map(([k, v]) => `${k}: ${typeof v === 'object' ? JSON.stringify(v) : String(v)}`)
+    .join(' | ')
+    .slice(0, 30000);
+
+  const stRows = [
+    [titleCell('حالة كل الطلاب — تفصيل كامل'), ...Array(8).fill(makeCell(''))],
+    Array(9).fill(makeCell('')),
+    ['إجمالي الجلسات', 'بدون أي إجابة مبدئي', 'بدأ المبدئي ولم يُرسله', 'أرسل المبدئي فقط', 'بدأ النهائي ولم يُرسله', 'أتم الكل', 'غير متسق', '', ''].map(headerCell),
+    [
+      makeCell(studentRecords.length, 'FFECF0F1', 'FF2C3E50', true),
+      makeCell(noPreAnswers, ST.none.bg, ST.none.fg, true),
+      makeCell(cnt('prePartial'), ST.prePartial.bg, ST.prePartial.fg, true),
+      makeCell(cnt('preOnly'), ST.preOnly.bg, ST.preOnly.fg, true),
+      makeCell(cnt('postPartial'), ST.postPartial.bg, ST.postPartial.fg, true),
+      makeCell(cnt('full'), ST.full.bg, ST.full.fg, true),
+      makeCell(cnt('odd'), ST.odd.bg, ST.odd.fg, true),
+      makeCell(''), makeCell(''),
+    ],
+    Array(9).fill(makeCell('')),
+    ['#', 'معرّف الجلسة', 'الاسم', 'الحالة', `مبدئي (من ${preTotal})`, `نهائي (من ${postTotal})`, 'currentStep', 'آخر نشاط', 'باقي بيانات الجلسة'].map(headerCell),
+    ...studentRecords.map((r, i) => {
+      const st = ST[r.status];
+      const name = r.s.name || r.s.studentName || r.s.fullName || r.s.displayName || r.s.email || '—';
+      return [
+        makeCell(i + 1),
+        makeCell(String(r.s.uid)),
+        makeCell(String(name)),
+        makeCell(st.label, st.bg, st.fg, true),
+        makeCell(r.preN),
+        makeCell(r.postN),
+        makeCell(r.step),
+        makeCell(fmtDate(r.s.lastUpdate)),
+        makeCell(sessionDetails(r.s), null, 'FF2C3E50', false, false),
+      ];
+    }),
+  ];
+  const wsStudents = buildSheet(stRows);
+  wsStudents['!cols'] = [5, 30, 24, 36, 14, 14, 12, 24, 70].map(w => ({ wch: w }));
+  wsStudents['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 8 } }];
+  XLSX.utils.book_append_sheet(wb, wsStudents, 'حالة الطلاب');
 
 
 
@@ -456,9 +553,13 @@ export default function AnalyticsDashboard() {
 
         const totalStudents = sessions.length;
         let preDone = 0, postDone = 0;
+        const preIdSet = new Set(questions.map(q => q.id));
+        const postIdSet = new Set(questions.filter(q => q.category !== 'A').map(q => q.id));
+        const countIn = (obj, ids) => obj ? Object.keys(obj).filter(k => ids.has(k)).length : 0;
         sessions.forEach(s => {
-          if (s.answers_pre && Object.keys(s.answers_pre).length > 0) preDone++;
-          if (s.answers_post && Object.keys(s.answers_post).length > 0) postDone++;
+          const step = Number(s.currentStep) || 0;
+          if (step >= 2 || (preIdSet.size > 0 && countIn(s.answers_pre, preIdSet) >= preIdSet.size)) preDone++;
+          if (step >= 4 || (postIdSet.size > 0 && countIn(s.answers_post, postIdSet) >= postIdSet.size)) postDone++;
         });
 
         const analyzedQuestions = questions.map(q => {
@@ -480,7 +581,8 @@ export default function AnalyticsDashboard() {
             ...q,
             preStats: { correct: preCorrect, total: preAnswered, percent: prePercent },
             postStats: { correct: postCorrect, total: postAnswered, percent: postPercent },
-            improvement: postPercent - prePercent,
+            postApplicable: q.category !== 'A',
+            improvement: q.category !== 'A' ? postPercent - prePercent : 0,
           };
         });
 
@@ -490,12 +592,16 @@ export default function AnalyticsDashboard() {
           const c = q.category || 'A';
           if (cats[c]) cats[c].push(q);
         });
-        const buildCatStats = (arr) => ({
-          count: arr.length,
-          avgPre: arr.length > 0 ? Math.round(arr.reduce((a, q) => a + q.preStats.percent, 0) / arr.length) : 0,
-          avgPost: arr.length > 0 ? Math.round(arr.reduce((a, q) => a + q.postStats.percent, 0) / arr.length) : 0,
-          improvement: arr.length > 0 ? Math.round(arr.reduce((a, q) => a + q.improvement, 0) / arr.length) : 0,
-        });
+        const buildCatStats = (arr) => {
+          const withPost = arr.filter(q => q.postApplicable);
+          return {
+            count: arr.length,
+            hasPost: withPost.length > 0,
+            avgPre: arr.length > 0 ? Math.round(arr.reduce((a, q) => a + q.preStats.percent, 0) / arr.length) : 0,
+            avgPost: withPost.length > 0 ? Math.round(withPost.reduce((a, q) => a + q.postStats.percent, 0) / withPost.length) : 0,
+            improvement: withPost.length > 0 ? Math.round(withPost.reduce((a, q) => a + q.improvement, 0) / withPost.length) : 0,
+          };
+        };
         setCategoryStats({ A: buildCatStats(cats.A), B: buildCatStats(cats.B), C: buildCatStats(cats.C), S: buildCatStats(cats.S) });
       } catch (err) {
         console.error('Analytics fetch error:', err);
@@ -505,18 +611,19 @@ export default function AnalyticsDashboard() {
     fetchAnalytics();
   }, []);
   const qs = stats.questionsStats;
-  const avgImprovement = qs.length > 0 ? Math.round(qs.reduce((a, q) => a + q.improvement, 0) / qs.length) : 0;
-  const avgPrePercent = qs.length > 0 ? Math.round(qs.reduce((a, q) => a + q.preStats.percent, 0) / qs.length) : 0;
-  const avgPostPercent = qs.length > 0 ? Math.round(qs.reduce((a, q) => a + q.postStats.percent, 0) / qs.length) : 0;
+  const qsCmp = qs.filter(q => q.postApplicable);
+  const avgImprovement = qsCmp.length > 0 ? Math.round(qsCmp.reduce((a, q) => a + q.improvement, 0) / qsCmp.length) : 0;
+  const avgPrePercent = qsCmp.length > 0 ? Math.round(qsCmp.reduce((a, q) => a + q.preStats.percent, 0) / qsCmp.length) : 0;
+  const avgPostPercent = qsCmp.length > 0 ? Math.round(qsCmp.reduce((a, q) => a + q.postStats.percent, 0) / qsCmp.length) : 0;
   const funnelRate = stats.funnel.started > 0 ? Math.round((stats.funnel.postDone / stats.funnel.started) * 100) : 0;
   const dropAtPre = stats.funnel.started - stats.funnel.preDone;
   const dropAtVideo = stats.funnel.preDone - stats.funnel.postDone;
   const topPreCorrect = [...qs].sort((a, b) => b.preStats.percent - a.preStats.percent).slice(0, 5);
-  const topPostCorrect = [...qs].sort((a, b) => b.postStats.percent - a.postStats.percent).slice(0, 5);
-  const mostImproved = [...qs].sort((a, b) => b.improvement - a.improvement).slice(0, 5);
-  const needsAttention = [...qs].sort((a, b) => a.postStats.percent - b.postStats.percent).slice(0, 5);
+  const topPostCorrect = [...qsCmp].sort((a, b) => b.postStats.percent - a.postStats.percent).slice(0, 5);
+  const mostImproved = [...qsCmp].sort((a, b) => b.improvement - a.improvement).slice(0, 5);
+  const needsAttention = [...qsCmp].sort((a, b) => a.postStats.percent - b.postStats.percent).slice(0, 5);
   const preWrong = [...qs].sort((a, b) => a.preStats.percent - b.preStats.percent).slice(0, 5);
-  const postWrong = [...qs].sort((a, b) => a.postStats.percent - b.postStats.percent).slice(0, 5);
+  const postWrong = [...qsCmp].sort((a, b) => a.postStats.percent - b.postStats.percent).slice(0, 5);
 
   const handleExport = async () => {
     setExporting('excel');
@@ -631,12 +738,12 @@ export default function AnalyticsDashboard() {
               {/* Stats Grid */}
               <div className="flex-1 w-full grid grid-cols-2 gap-3">
                 {[
-                  { label: 'إجمالي إجابات صحيحة (قبل)', value: qs.reduce((a, q) => a + q.preStats.correct, 0), color: 'text-slate-300' },
-                  { label: 'إجمالي إجابات صحيحة (بعد)', value: qs.reduce((a, q) => a + q.postStats.correct, 0), color: 'text-cyan-300' },
-                  { label: 'أسئلة تحسّنت', value: qs.filter(q => q.improvement > 0).length, color: 'text-emerald-400' },
-                  { label: 'أسئلة تراجعت', value: qs.filter(q => q.improvement < 0).length, color: 'text-red-400' },
-                  { label: 'أسئلة بلا تغيير', value: qs.filter(q => q.improvement === 0).length, color: 'text-slate-400' },
-                  { label: 'إجمالي الأسئلة', value: qs.length, color: 'text-white' },
+                  { label: 'إجمالي إجابات صحيحة (قبل)', value: qsCmp.reduce((a, q) => a + q.preStats.correct, 0), color: 'text-slate-300' },
+                  { label: 'إجمالي إجابات صحيحة (بعد)', value: qsCmp.reduce((a, q) => a + q.postStats.correct, 0), color: 'text-cyan-300' },
+                  { label: 'أسئلة تحسّنت', value: qsCmp.filter(q => q.improvement > 0).length, color: 'text-emerald-400' },
+                  { label: 'أسئلة تراجعت', value: qsCmp.filter(q => q.improvement < 0).length, color: 'text-red-400' },
+                  { label: 'أسئلة بلا تغيير', value: qsCmp.filter(q => q.improvement === 0).length, color: 'text-slate-400' },
+                  { label: 'أسئلة المقارنة (بدون A)', value: qsCmp.length, color: 'text-white' },
                 ].map((item, i) => (
                   <div key={i} className="bg-slate-800/60 rounded-xl p-3 border border-slate-700/30">
                     <p className="text-slate-500 text-[10px] mb-1">{item.label}</p>
@@ -731,7 +838,7 @@ export default function AnalyticsDashboard() {
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               {['A', 'B', 'C', 'S'].map(cat => {
                 const s = categoryStats[cat];
-                if (!s) return null;
+                if (!s || !s.hasPost) return null;
                 return (
                   <div key={cat} className="bg-slate-800/60 rounded-2xl p-4 border border-slate-700/30">
                     <div className="flex items-center justify-between mb-4">
@@ -860,7 +967,7 @@ export default function AnalyticsDashboard() {
             <div className="space-y-4">
               {['A', 'B', 'C', 'S'].map(cat => {
                 const s = categoryStats[cat];
-                if (!s) return null;
+                if (!s || !s.hasPost) return null;
                 return (
                   <div key={cat} className="flex items-center gap-4">
                     <span className="w-14 text-center py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-white font-black text-sm flex-shrink-0">
