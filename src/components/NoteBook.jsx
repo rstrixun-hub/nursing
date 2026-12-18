@@ -139,7 +139,9 @@ export default function NoteBook({ uid, videoId, isAr }) {
             if (data.choices?.[0]?.message?.content) {
                 setAiResponse(data.choices[0].message.content);
             } else {
-                setAiResponse('⚠️ حدث خطأ، حاول تاني');
+                console.error('AI error:', res.status, data);
+                const detail = data?.error?.message || data?.error || `HTTP ${res.status}`;
+                setAiResponse(`⚠️ حدث خطأ، حاول تاني\n(${typeof detail === 'string' ? detail : JSON.stringify(detail)})`);
             }
         } catch {
             setAiResponse('⚠️ تأكد من الاتصال بالإنترنت');
